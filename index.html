@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Razzle Dazzle">
+<meta name="theme-color" content="#17111f">
+<title>Razzle Dazzle</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="heading">
+      <h1 id="title"></h1>
+      <p id="progress" aria-live="off"></p>
+    </div>
+    <button id="fit" class="tool">Whole picture</button>
+    <button id="find" class="tool">Find next</button>
+  </header>
+  <main id="stage">
+    <canvas id="base"></canvas>
+    <canvas id="fx"></canvas>
+    <button id="tilt" class="tool" hidden>Turn on tilt sparkle</button>
+    <p id="notice" role="status" hidden></p>
+  </main>
+  <nav id="tray" aria-label="Gem colours"></nav>
+</div>
+<dialog id="reward">
+  <div id="stone" aria-hidden="true"></div>
+  <p class="found">You found a stone</p>
+  <h2 id="stone-name"></h2>
+  <p id="stone-lore"></p>
+  <p id="stone-fact"></p>
+  <button id="admire" class="primary">Admire the picture</button>
+  <button id="restart" class="quiet">Start this picture again</button>
+</dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
