@@ -2,6 +2,7 @@
   "name": "Razzle Dazzle",
   "short_name": "Razzle Dazzle",
   "description": "Place gems by number",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

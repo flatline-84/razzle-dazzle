@@ -1,5 +1,6 @@
 import { pictures as library } from './pictures.js';
 import { variants } from './variants.js';
+import { stories } from './stories.js';
 import { stones, cutNotes } from './stones.js';
 import { loadProgress, saveProgress, setting } from './store.js';
 import { hexToRgb, PAPER } from './gems.js';
@@ -96,13 +97,47 @@ const tiles = new Map();
 for (const theme of new Set(pictures.map(p => p.theme))) {
   const grid = make('div', 'grid');
   for (const p of pictures.filter(q => q.theme === theme)) {
-    const tile = make('button', 'tile', '<canvas aria-hidden="true"></canvas><b></b><small></small>');
+    const tile = make('div', 'tile', '<div class="strip"></div><button><span class="dots" hidden></span><b></b><small></small></button>');
+    const strip = tile.querySelector('.strip'), open = () => (found(p) ? showVersions(p) : openPicture(p.versions[0]));
     tile.querySelector('b').textContent = p.title;
-    tile.addEventListener('click', () => (found(p) ? showVersions(p) : openPicture(p.versions[0])));
+    strip.addEventListener('click', open);
+    tile.querySelector('button').addEventListener('click', open);
+    strip.addEventListener('scroll', () => markSlide(p, tile), { passive: true });
     tiles.set(p, tile);
     grid.append(tile);
   }
   $('gallery').append(Object.assign(make('h2'), { textContent: theme }), grid);
+}
+
+// Each picture on the menu can be swiped through its finished versions, plus any in progress.
+function fillStrip(p, tile) {
+  const strip = tile.querySelector('.strip'), latest = [...p.versions].sort((a, b) => b.updated - a.updated).find(v => v.order.length);
+  let slides = p.versions.filter(complete);
+  if (!latest) slides = [p.versions[0]];
+  else slides = [latest, ...slides.filter(v => v !== latest)]; // the one touched last comes first
+  const keys = slides.map(v => v.key).join();
+  if (tile.keys !== keys) {
+    tile.keys = keys;
+    tile.slides = slides;
+    strip.replaceChildren(...slides.map(() => make('canvas')));
+    strip.scrollLeft = 0;
+    const dots = tile.querySelector('.dots');
+    dots.hidden = slides.length < 2;
+    dots.replaceChildren(...slides.map(() => make('i')));
+  }
+  tile.slides.forEach((v, i) => thumb(strip.children[i], v));
+  tile.at = null; // the counts may have changed, so label it afresh
+  markSlide(p, tile);
+}
+function markSlide(p, tile) {
+  const strip = tile.querySelector('.strip'), at = Math.min(tile.slides.length - 1, Math.round(strip.scrollLeft / (strip.clientWidth || 1))), v = tile.slides[at];
+  if (tile.at === v && tile.note === status(v)) return;
+  tile.at = v;
+  tile.note = status(v);
+  [...tile.querySelector('.dots').children].forEach((dot, i) => dot.classList.toggle('on', i === at));
+  const done = p.versions.filter(q => q.finishedAt).length;
+  tile.querySelector('small').textContent = !found(p) ? status(v)
+    : tile.slides.length > 1 ? `${v.name}${complete(v) ? '' : `, ${status(v)}`} · ${done} of ${p.versions.length}` : `${done} of ${p.versions.length} colours done`;
 }
 
 function goHome() {
@@ -117,14 +152,9 @@ function goHome() {
   $('hero-status').textContent = hero === hero.picture.versions[0] ? status(hero) : `${hero.name}, ${status(hero)}`;
   $('hero-go').textContent = latest ? 'Continue' : complete(hero) ? 'Admire' : 'Start';
   thumb($('hero').querySelector('canvas'), hero);
-  for (const [p, tile] of tiles) {
-    // Show the version touched last, whichever colours it is in.
-    const face = p.versions.filter(v => v.order.length).sort((a, b) => b.updated - a.updated)[0] ?? p.versions[0];
-    tile.querySelector('small').textContent = found(p) ? `${p.versions.filter(v => v.finishedAt).length} of ${p.versions.length} colours done` : status(p.versions[0]);
-    thumb(tile.querySelector('canvas'), face);
-  }
+  for (const [p, tile] of tiles) fillStrip(p, tile);
   $('to-stones').textContent = `See all ${pictures.length}`;
-  $('shelf').replaceChildren(...[...pictures.filter(found), ...pictures.filter(p => !found(p))].map(p => stoneButton(p, false)));
+  $('shelf').replaceChildren(...pictures.map(p => stoneButton(p, false)));
   const last = Number(setting.get('backup'));
   $('last-backup').textContent = last ? `Last backup: ${new Date(last).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}` : '';
 }
@@ -188,7 +218,19 @@ function showCard(paint, eyebrow, title, body) {
 function showStone(p, justFound = false) {
   const s = stones[p.stone], cut = cutNotes[s.cut];
   showCard(c => paintStone(c, p.stone, true, 400), justFound ? 'You found a stone' : `From ${p.title}`, s.name,
-    [s.lore, ['What it is', s.about], ['In history', s.history], [`The cut: ${cut.name.toLowerCase()}`, cut.note]]);
+    [s.lore, ['What it is', s.about], ['In history', s.history], [`The cut: ${cut.name.toLowerCase()}`, cut.note], ...storyParts(p)]);
+}
+
+// Stories come from finishing the other colours. They stay on the stone's card afterwards.
+function storyParts(p) {
+  const others = p.versions.slice(1), told = others.filter(v => v.finishedAt), left = others.length - told.length;
+  return [...told.map(v => [stories[v.key].title, stories[v.key].text]),
+    ...(left ? [[left === 1 ? '1 more story to find' : `${left} more stories to find`, 'Finish this picture in its other colours.']] : [])];
+}
+function showStory(v) {
+  const { title, text, gem } = stories[v.key], stone = stones[v.picture.stone];
+  showCard(c => (gem ? paintGem(c, hexToRgb(gem[0]), gem[1], 400) : paintStone(c, v.picture.stone, true, 400)), 'You found a story', title,
+    [text, ['Where to find it again', `It’s now on your ${stone.name.toLowerCase()} card, in your stone collection.`]]);
 }
 
 // ---- playing ----
@@ -284,7 +326,7 @@ function openShowcase(v) {
 }
 
 function finish(p) {
-  const firstTime = !p.finishedAt && p === p.picture.versions[0];
+  const firstTime = !p.finishedAt;
   p.finishedAt ??= Date.now();
   save(p);
   setTimeout(() => { // let the last gem land first
@@ -292,7 +334,7 @@ function finish(p) {
     openShowcase(p);
     finished();
     board.celebrate();
-    if (firstTime) setTimeout(() => { if (current === p && !document.querySelector('dialog[open]')) showStone(p.picture, true); }, 3400);
+    if (firstTime) setTimeout(() => { if (current === p && !document.querySelector('dialog[open]')) { if (p === p.picture.versions[0]) showStone(p.picture, true); else showStory(p); } }, 3400);
   }, 700);
 }
 
@@ -340,6 +382,26 @@ $('restart').addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 navigator.storage?.persist?.();
 
+// ---- installing ----
+// Some browsers hand us a real install prompt. The rest only have a menu item, so say where it is.
+let installPrompt = null;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; showInstall(); });
+addEventListener('appinstalled', () => { installPrompt = null; showInstall(); });
+function showInstall() {
+  $('install-row').hidden = installed();
+  $('install').hidden = !installPrompt;
+  $('install-note').textContent = installPrompt ? 'Adds an icon to your home screen and opens full screen.'
+    : 'Open your browser’s menu or share button and choose “Add to Home screen” or “Install app”. If it isn’t there, try opening this page in your phone’s main browser, not inside another app or a private tab.';
+}
+$('install').addEventListener('click', async () => {
+  const prompt = installPrompt;
+  installPrompt = null; // a prompt only works once
+  await prompt.prompt();
+  await prompt.userChoice;
+  showInstall();
+});
+
 // ---- options ----
 const TILT_NOTE = 'Gems catch the light as you move your phone.';
 const TILT_FAILED = 'No movement is reaching the game. Your browser may be blocking motion sensors: check its settings for this site, or close it fully and reopen the game, then try again. Dragging a finger over a finished picture works either way.';
@@ -371,6 +433,7 @@ $('to-options').addEventListener('click', () => {
   $('vibration-row').hidden = !vibration.available;
   $('option-vibration').checked = vibration.on;
   $('option-dark').checked = setting.get('ground') !== 'light';
+  showInstall();
   $('options').showModal();
 });
 $('options-close').addEventListener('click', () => $('options').close());

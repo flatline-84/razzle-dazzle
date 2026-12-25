@@ -56,6 +56,13 @@ canvas { display: block; }
 @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid.three { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .tile { text-align: left; }
 .tile canvas { width: 100%; aspect-ratio: 1; border-radius: 16px; border: 1px solid var(--line); }
+.strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; border: 1px solid var(--line); border-radius: 16px; cursor: pointer; }
+.strip::-webkit-scrollbar { display: none; }
+.strip canvas { flex: none; width: 100%; border: 0; border-radius: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.tile button { display: block; width: 100%; text-align: left; }
+.dots { display: flex; justify-content: center; gap: 6px; height: 6px; margin-top: 8px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: #c9bbb8; }
+.dots i.on { background: var(--wine); }
 .tile canvas.faint { opacity: .45; }
 .tile b { display: block; margin-top: 6px; font-weight: 600; line-height: 1.25; }
 .tile small { font-size: 13px; color: var(--soft); }
