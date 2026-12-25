@@ -54,3 +54,12 @@ export const stories = {
   'rose-window~meadow': { title: 'The green one with a tail', text: 'Demantoid is a green garnet found in Russia’s Ural Mountains in the 1800s and loved by Fabergé. The best-known ones have fine golden threads inside, called horsetails. It is a rare case of a flaw adding value.', gem: ['#3f9f3f', 'round'] },
   'rose-window~twilight': { title: 'A comb full of garnets', text: 'The Smithsonian has an antique hair comb crowded with deep red pyrope garnets from Bohemia, now part of the Czech Republic. Bohemian garnets were a Victorian craze.', gem: ['#8e1626', 'round'] },
 };
+
+// About the works behind the painting mosaics, by picture id.
+export const paintingNotes = {
+  wave: 'Katsushika Hokusai made this woodblock print around 1831, when he was about 70. It comes from his series Thirty-Six Views of Mount Fuji: the small snowy peak in the distance is the mountain. The deep blue is Prussian blue, then a fashionable new import.',
+  almond: 'Vincent van Gogh painted this in February 1890 for his newborn nephew, who was named Vincent after him. Almond trees flower very early, so the branches stood for new life. The baby grew up to found the Van Gogh Museum in Amsterdam.',
+  irises: 'Vincent van Gogh painted these in May 1889, soon after arriving at the asylum in Saint-Rémy, from plants growing in its garden. It is now in the Getty Museum in Los Angeles. This mosaic shows part of it.',
+  hare: 'Albrecht Dürer painted this hare in watercolour in 1502, almost hair by hair. Look closely at the original and there is a window reflected in its eye. It lives in the Albertina in Vienna, and is rarely shown because light would fade it.',
+  wing: 'Albrecht Dürer painted this wing of a European roller in watercolour in the early 1500s, feather by feather, on vellum. Rollers are crow-sized birds with bright blue wings. It is in the Albertina in Vienna.',
+};

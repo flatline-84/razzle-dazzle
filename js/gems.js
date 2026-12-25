@@ -9,10 +9,19 @@ const css = (c, a = 1) => `rgb(${c.map(v => Math.round(v)).join(' ')} / ${a})`;
 const shade = (rgb, k) => css(k >= 0 ? mix(rgb, WHITE, k) : rgb.map((v, i) => v * (1 + k * [0.72, 1, 0.92][i])));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-export const PAPER = '#f3eee9';
+// What gems lie on. `paper` is the picture's background and the rest colours its empty places.
+const LOOKS = {
+  light: { paper: '#f3eee9', socket: '#e9e2dc', ghost: [238, 232, 227], fade: 0.34, lit: 0.56, dip: '84 60 72', rim: 1, number: '#7b6a72', accent: '#a02352' },
+  dark: { paper: '#1b1418', socket: '#3d3038', ghost: [52, 41, 48], fade: 0.36, lit: 0.42, dip: '0 0 0', rim: 0.45, number: '#ab99a2', accent: '#f08db0' },
+};
+export let look = LOOKS.light;
+export const setLook = name => { look = LOOKS[name]; };
 export const LIGHT = -2.25;    // the light comes from the upper left of the screen
-export const TURNS = 8;        // sprites are drawn for this many light directions
+export const TURNS = 16;       // sprites are drawn for this many light directions
 export const MARGIN = 1.36;    // sprite size relative to the gem, leaving room for its shadow
+
+// Gems in the painting mosaics are square tiles, packed too tightly for shadows.
+export const marginOf = type => (type.tile ? 1 : MARGIN);
 
 const trace = (ctx, pts) => {
   ctx.beginPath();
@@ -20,8 +29,8 @@ const trace = (ctx, pts) => {
   ctx.closePath();
 };
 
-// Draws a gem centred on (x, y). `light` is the direction of the light relative to the gem.
-export function drawGem(ctx, x, y, w, h, rgb, cutName, light = LIGHT, shadow = true) {
+// Draws a gem centred on (x, y). A lower `depth` gives quieter facets and a truer colour. `light` is the direction of the light relative to the gem.
+export function drawGem(ctx, x, y, w, h, rgb, cutName, light = LIGHT, shadow = true, depth = 1) {
   const cut = cuts[cutName], size = Math.min(w, h);
   const lx = Math.cos(light), ly = Math.sin(light);
   ctx.save();
@@ -64,7 +73,7 @@ export function drawGem(ctx, x, y, w, h, rgb, cutName, light = LIGHT, shadow = t
     const facet = (pts, k, alpha) => {
       trace(ctx, pts);
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = shade(rgb, clamp(k, -0.72, 0.92));
+      ctx.fillStyle = shade(rgb, clamp(k * depth, -0.72, 0.92));
       ctx.fill();
     };
     // Light bouncing around inside, then the polished faces on top.
@@ -78,13 +87,13 @@ export function drawGem(ctx, x, y, w, h, rgb, cutName, light = LIGHT, shadow = t
       const d = Math.hypot(cx, cy) || 1, facing = ring ? (cx * lx + cy * ly) / d : 0.1;
       const glitter = [0.2, -0.18, 0.05, -0.26, 0.28, -0.06, 0.12][(n * 3) % 7];
       facet(pts, facing * 0.5 + glitter, ring ? 0.66 : 0.3);
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.28 * depth;
       ctx.strokeStyle = shade(rgb, 0.75);
       ctx.stroke();
     });
     ctx.globalAlpha = 1;
-    wash(-lx * 0.55, -ly * 0.55, 0.6, mix(rgb, WHITE, 0.5), 0.6); // glow on the far side
-    wash(lx * 0.45, ly * 0.45, 0.62, WHITE, 0.62);
+    wash(-lx * 0.55, -ly * 0.55, 0.6, mix(rgb, WHITE, 0.5), 0.6 * depth); // glow on the far side
+    wash(lx * 0.45, ly * 0.45, 0.62, WHITE, 0.62 * depth);
     // A window reflected in the polish, turned to face the light.
     ctx.save();
     ctx.rotate(light);
@@ -99,26 +108,26 @@ export function drawGem(ctx, x, y, w, h, rgb, cutName, light = LIGHT, shadow = t
   ctx.restore();
   trace(ctx, cut.outline);
   ctx.strokeStyle = shade(rgb, -0.45);
-  ctx.globalAlpha = 0.45;
+  ctx.globalAlpha = 0.45 * depth;
   ctx.lineWidth = 0.05;
   ctx.stroke();
   ctx.restore();
 }
 
 // An empty place pressed into the paper. `rgb` tints it when its colour is selected.
-export function drawSocket(ctx, x, y, w, h, cutName, light, rgb) {
+export function drawSocket(ctx, x, y, w, h, cutName, light, rgb, ghost) {
   const { outline } = cuts[cutName], lx = Math.cos(light), ly = Math.sin(light);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(w / 2, h / 2);
   trace(ctx, outline);
-  ctx.fillStyle = rgb ? css(mix(rgb, WHITE, 0.56)) : '#e9e2dc';
+  ctx.fillStyle = rgb ? css(mix(rgb, WHITE, look.lit)) : ghost || look.socket;
   ctx.fill();
   const g = ctx.createLinearGradient(lx, ly, -lx, -ly);
-  g.addColorStop(0, 'rgb(84 60 72 / .55)');
-  g.addColorStop(0.45, 'rgb(84 60 72 / .12)');
-  g.addColorStop(0.6, 'rgb(255 255 255 / .3)');
-  g.addColorStop(1, '#fff');
+  g.addColorStop(0, `rgb(${look.dip} / .55)`);
+  g.addColorStop(0.45, `rgb(${look.dip} / .12)`);
+  g.addColorStop(0.6, css(WHITE, 0.3 * look.rim));
+  g.addColorStop(1, css(WHITE, look.rim));
   ctx.strokeStyle = g;
   ctx.save();
   ctx.clip();
@@ -131,12 +140,20 @@ export function drawSocket(ctx, x, y, w, h, cutName, light, rgb) {
   ctx.restore();
 }
 
+// Empty tiles keep a faint grey memory of their colour, so the painting shows through.
+const ghostOf = rgb => {
+  const grey = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11;
+  return css(mix(look.ghost, [grey, grey * 0.97, grey * 0.98], look.fade));
+};
+
 const surface = (w, h) => {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w);
   canvas.height = Math.ceil(h);
   return canvas;
 };
+
+const levelFor = px => clamp(Math.ceil(Math.log2(px * 0.85)), 4, 9);
 
 // Sprites for one picture's gem types, made on demand at a few fixed sizes.
 export class Sprites {
@@ -145,11 +162,11 @@ export class Sprites {
     this.cache = new Map();
   }
 
-  // kind: 'gem', 'socket' or 'lit'. px is the gem's longest side on screen. With `quick`, a
+  // kind: 'gem', 'face' (a gem without its shadow), 'socket' or 'lit'. px is the gem's longest side on screen. With `quick`, a
   // sprite of the wrong size will do, which avoids stutter while zooming.
   get(kind, type, turn, px, quick = false) {
-    const level = clamp(Math.ceil(Math.log2(px * 0.85)), 4, 9);
-    const name = l => `${kind}|${kind === 'socket' ? this.types[type].cut : type}|${turn}|${l}`;
+    const level = levelFor(px);
+    const name = l => `${kind}|${kind === 'socket' && !this.types[type].tile ? this.types[type].cut : type}|${turn}|${l}`;
     const hit = this.cache.get(name(level));
     if (hit) return hit;
     if (quick) for (const l of [level + 1, level - 1, level + 2, level - 2, level - 3]) {
@@ -158,12 +175,28 @@ export class Sprites {
     }
     const { rgb, cut } = this.types[type], { aspect } = cuts[cut], size = 2 ** level;
     const w = aspect < 1 ? size * aspect : size, h = aspect < 1 ? size : size / aspect;
-    const canvas = surface(w * MARGIN, h * MARGIN), ctx = canvas.getContext('2d');
+    const { tile } = this.types[type], margin = marginOf(this.types[type]);
+    const canvas = surface(w * margin, h * margin), ctx = canvas.getContext('2d');
     const light = LIGHT - (turn / TURNS) * Math.PI * 2, x = canvas.width / 2, y = canvas.height / 2;
-    if (kind === 'gem') drawGem(ctx, x, y, w, h, rgb, cut, light);
-    else drawSocket(ctx, x, y, w, h, cut, light, kind === 'lit' ? rgb : null);
+    if (kind === 'gem' || kind === 'face') drawGem(ctx, x, y, w, h, rgb, cut, light, kind === 'gem' && !tile, tile ? 0.5 : 1);
+    else drawSocket(ctx, x, y, w, h, cut, light, kind === 'lit' ? rgb : null, tile && ghostOf(rgb));
     this.cache.set(name(level), canvas);
     return canvas;
+  }
+
+  // Draws every light direction these gems will need, a little at a time. Call it once a frame;
+  // drawing them only when first needed would make the picture hitch as it turns.
+  *prepare(pieces, scale) {
+    const seen = new Set();
+    for (const { k, w, h } of pieces) {
+      const px = Math.max(w, h) * scale, key = `${k}|${levelFor(px)}|${px < 22}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (let turn = 0; turn < TURNS; turn++) for (const kind of this.types[k].tile || px < 22 ? ['gem'] : ['gem', 'face']) {
+        this.get(kind, k, turn, px);
+        yield;
+      }
+    }
   }
 
   number(type, lit) {
@@ -173,7 +206,7 @@ export class Sprites {
       ctx.font = `${lit ? 700 : 500} 54px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = lit ? '#2d1723' : '#7b6a72';
+      ctx.fillStyle = lit ? '#2d1723' : look.number;
       ctx.fillText(type + 1, 48, 35);
       this.cache.set(name, canvas);
     }
@@ -184,14 +217,13 @@ export class Sprites {
 export const turnFor = angle => ((Math.round((angle / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
 
 // Draws one gem or socket under a view { s, r, x, y } in device pixels.
-// `swing` moves the light around this one gem.
-export function drawPiece(ctx, sprites, view, piece, kind, quick = false, swing = 0) {
+export function drawPiece(ctx, sprites, view, piece, kind, quick = false) {
   const cos = Math.cos(view.r) * view.s, sin = Math.sin(view.r) * view.s;
   const x = view.x + piece.x * cos - piece.y * sin, y = view.y + piece.x * sin + piece.y * cos;
   const angle = view.r + piece.a, w = piece.w * view.s, h = piece.h * view.s;
-  const sprite = sprites.get(kind, piece.k, turnFor(angle + swing), Math.max(w, h), quick);
+  const sprite = sprites.get(kind, piece.k, turnFor(angle), Math.max(w, h), quick), margin = marginOf(sprites.types[piece.k]);
   ctx.setTransform(Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), x, y);
-  ctx.drawImage(sprite, (-w * MARGIN) / 2, (-h * MARGIN) / 2, w * MARGIN, h * MARGIN);
+  ctx.drawImage(sprite, (-w * margin) / 2, (-h * margin) / 2, w * margin, h * margin);
   if (kind !== 'gem') {
     const size = Math.min(w, h) * 0.62;
     if (size > 13) {
@@ -200,6 +232,21 @@ export function drawPiece(ctx, sprites, view, piece, kind, quick = false, swing 
       ctx.drawImage(sprites.number(piece.k, kind === 'lit'), -t * 0.75, -t / 2, t * 1.5, t);
     }
   }
+}
+
+// Draws a finished gem with the light swung round it by `swing`. Fades between the two nearest
+// light directions, so the facets turn smoothly.
+export function drawTurning(ctx, sprites, view, piece, swing) {
+  const angle = view.r + piece.a, w = piece.w * view.s, h = piece.h * view.s, px = Math.max(w, h);
+  const at = ((angle + swing) / (Math.PI * 2)) * TURNS, whole = px < 22 ? Math.round(at) : Math.floor(at), part = at - whole;
+  const turn = n => ((n % TURNS) + TURNS) % TURNS, box = [(-w * MARGIN) / 2, (-h * MARGIN) / 2, w * MARGIN, h * MARGIN];
+  const p = { x: piece.x * view.s, y: piece.y * view.s }, cos = Math.cos(view.r), sin = Math.sin(view.r);
+  ctx.setTransform(Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), view.x + p.x * cos - p.y * sin, view.y + p.x * sin + p.y * cos);
+  ctx.drawImage(sprites.get('gem', piece.k, turn(whole), px), ...box);
+  if (px < 22 || part < 0.03) return;
+  ctx.globalAlpha = part;
+  ctx.drawImage(sprites.get('face', piece.k, turn(whole + 1), px), ...box);
+  ctx.globalAlpha = 1;
 }
 
 export function buildStar(px = 128) {

@@ -1,9 +1,10 @@
 import { pictures as library } from './pictures.js';
+import { paintings } from './paintings.js';
 import { variants } from './variants.js';
-import { stories } from './stories.js';
+import { paintingNotes, stories } from './stories.js';
 import { stones, cutNotes } from './stones.js';
 import { loadProgress, saveProgress, setting } from './store.js';
-import { hexToRgb, PAPER } from './gems.js';
+import { hexToRgb, look, setLook } from './gems.js';
 import { paintGem, paintStone, paintThumb } from './art.js';
 import { Board } from './board.js';
 import { allPlaced, finished, tick, vibration } from './haptics.js';
@@ -12,6 +13,20 @@ import { setUpTilt } from './tilt.js';
 
 const $ = id => document.getElementById(id);
 const GROUNDS = { light: '#ffffff', dark: '#08060a' };
+
+// ---- appearance ----
+function setDark(on) {
+  setting.set('dark', on ? 'on' : 'off');
+  showDark(on);
+}
+function showDark(on) {
+  document.documentElement.classList.toggle('dark', on);
+  setLook(on ? 'dark' : 'light');
+  document.querySelector('meta[name=theme-color]').content = look.paper;
+}
+const showBar = () => $('play').classList.toggle('bar-below', setting.get('bar') === 'bottom');
+showDark(setting.get('dark') === 'on');
+showBar();
 
 let noticeTimer;
 function warn(text) {
@@ -24,13 +39,19 @@ function warn(text) {
 // ---- pictures and progress ----
 // Every picture comes in several versions: the original, then other colours of the same gems.
 // Each version has its own progress. The original's key is the picture's id.
-const pictures = library.map(({ id, title, theme, stone, size, mark, types, gems }) => {
+const TILE = 'princess';
+const mosaics = paintings.map(({ id, title, stone, cols, rows, mark, colours, gems }) => {
+  const u = 1000 / cols;
+  return { id, title, theme: 'Paintings', stone, mark, size: [1000, rows * u], tile: true, types: colours.map(c => [c, TILE]),
+    gems: gems.map(([k, x, y, n]) => [k, (x + n / 2) * u, (y + n / 2) * u, (n - 0.06) * u, (n - 0.06) * u, 0]) };
+});
+const pictures = [...library, ...mosaics].map(({ id, title, theme, stone, size, mark, types, gems, tile = false }) => {
   const picture = { id, title, theme, stone };
   const pieces = gems.map(([k, x, y, w, h, a]) => ({ k, x, y, w, h, a }));
   const colourways = [{ id: null, name: 'Original', colours: types.map(t => t[0]) }, ...(variants[id] ?? [])];
   picture.versions = colourways.map(({ id: way, name, colours }) => ({
     picture, title, name, size, mark, pieces, key: way ? `${id}~${way}` : id,
-    types: types.map(([, cut], k) => ({ rgb: hexToRgb(colours[k]), cut })),
+    types: types.map(([, cut], k) => ({ rgb: hexToRgb(colours[k]), cut, tile })),
     order: [], placed: new Uint8Array(pieces.length), selected: 0, finishedAt: null, updated: 0,
   }));
   return picture;
@@ -83,8 +104,9 @@ const status = p => (complete(p) ? 'Finished' : p.order.length ? `${Math.max(1, 
 // Thumbnails are painted one per frame, so the menu appears at once.
 const queue = [];
 const thumb = (canvas, p) => {
-  if (canvas.painted === `${p.key}/${p.order.length}`) return;
-  canvas.painted = `${p.key}/${p.order.length}`;
+  const painted = `${p.key}/${p.order.length}/${look.paper}`;
+  if (canvas.painted === painted) return;
+  canvas.painted = painted;
   if (queue.push([canvas, p]) === 1) requestAnimationFrame(paintNext);
 };
 function paintNext() {
@@ -98,7 +120,7 @@ for (const theme of new Set(pictures.map(p => p.theme))) {
   const grid = make('div', 'grid');
   for (const p of pictures.filter(q => q.theme === theme)) {
     const tile = make('div', 'tile', '<div class="strip"></div><button><span class="dots" hidden></span><b></b><small></small></button>');
-    const strip = tile.querySelector('.strip'), open = () => (found(p) ? showVersions(p) : openPicture(p.versions[0]));
+    const strip = tile.querySelector('.strip'), open = () => (found(p) && p.versions.length > 1 ? showVersions(p) : openPicture(p.versions[0]));
     tile.querySelector('b').textContent = p.title;
     strip.addEventListener('click', open);
     tile.querySelector('button').addEventListener('click', open);
@@ -136,7 +158,7 @@ function markSlide(p, tile) {
   tile.note = status(v);
   [...tile.querySelector('.dots').children].forEach((dot, i) => dot.classList.toggle('on', i === at));
   const done = p.versions.filter(q => q.finishedAt).length;
-  tile.querySelector('small').textContent = !found(p) ? status(v)
+  tile.querySelector('small').textContent = !found(p) || p.versions.length === 1 ? status(v)
     : tile.slides.length > 1 ? `${v.name}${complete(v) ? '' : `, ${status(v)}`} · ${done} of ${p.versions.length}` : `${done} of ${p.versions.length} colours done`;
 }
 
@@ -218,7 +240,7 @@ function showCard(paint, eyebrow, title, body) {
 function showStone(p, justFound = false) {
   const s = stones[p.stone], cut = cutNotes[s.cut];
   showCard(c => paintStone(c, p.stone, true, 400), justFound ? 'You found a stone' : `From ${p.title}`, s.name,
-    [s.lore, ['What it is', s.about], ['In history', s.history], [`The cut: ${cut.name.toLowerCase()}`, cut.note], ...storyParts(p)]);
+    [s.lore, ...(paintingNotes[p.id] ? [['The painting', paintingNotes[p.id]]] : []), ['What it is', s.about], ['In history', s.history], [`The cut: ${cut.name.toLowerCase()}`, cut.note], ...storyParts(p)]);
 }
 
 // Stories come from finishing the other colours. They stay on the stone's card afterwards.
@@ -235,10 +257,17 @@ function showStory(v) {
 
 // ---- playing ----
 const board = new Board({
-  stage: $('stage'), base: $('base'), fx: $('fx'),
-  onPlace(i, colour) {
+  stage: $('stage'), base: $('base'), fx: $('fx'), fly: $('fly'),
+  source(colour) {
+    const gem = chips[colour].querySelector('canvas').getBoundingClientRect(), stage = $('stage').getBoundingClientRect();
+    const x = gem.left + gem.width / 2 - stage.left;
+    return { x: Math.min(stage.width - 10, Math.max(10, x)), y: gem.top + gem.height / 2 - stage.top };
+  },
+  onLand(i) {
     const { w, h } = current.pieces[i];
     tick(Math.min(w, h));
+  },
+  onPlace(i, colour) {
     current.order.push(i);
     left[colour]--;
     updateChip(colour);
@@ -246,8 +275,8 @@ const board = new Board({
     saveSoon();
     if (complete(current)) finish(current);
     else if (!left[colour]) {
-      allPlaced();
       const p = current;
+      setTimeout(allPlaced, 480); // once the last one has landed
       setTimeout(() => { if (current === p && p.selected === colour) selectNextUnfinished(colour); }, 350);
     }
   },
@@ -270,7 +299,7 @@ function openPicture(p) {
   });
   $('tray').replaceChildren(...chips);
   $('tray').scrollLeft = 0;
-  board.load(p, p.placed, { ground: PAPER });
+  board.load(p, p.placed, { ground: look.paper });
   select(p.selected, false);
   if (!left[p.selected]) selectNextUnfinished(p.selected);
 }
@@ -320,6 +349,7 @@ function openShowcase(v) {
   $('play').classList.add('showcase');
   $('progress').textContent = v === p.versions[0] ? 'Finished' : `${v.name}, finished`;
   $('see-stone').textContent = `See your ${stones[p.stone].name.toLowerCase()}`;
+  $('recolour').hidden = p.versions.length === 1;
   show('play');
   board.load(v, v.placed, { showcase: true });
   setGround(setting.get('ground') === 'light' ? 'light' : 'dark');
@@ -335,7 +365,7 @@ function finish(p) {
     finished();
     board.celebrate();
     if (firstTime) setTimeout(() => { if (current === p && !document.querySelector('dialog[open]')) { if (p === p.picture.versions[0]) showStone(p.picture, true); else showStory(p); } }, 3400);
-  }, 700);
+  }, 900);
 }
 
 for (const b of $('ground').children) b.addEventListener('click', () => setGround(b.dataset.ground));
@@ -426,12 +456,16 @@ $('tilt').addEventListener('click', async () => {
 });
 $('option-tilt').addEventListener('change', e => { if (e.target.checked) tryTilt(); else tilt.turnOff(); });
 $('option-vibration').addEventListener('change', e => { vibration.on = e.target.checked; });
+$('option-night').addEventListener('change', e => { setDark(e.target.checked); goHome(); });
+$('option-bar').addEventListener('change', e => { setting.set('bar', e.target.checked ? 'top' : 'bottom'); showBar(); });
 $('option-dark').addEventListener('change', e => setting.set('ground', e.target.checked ? 'dark' : 'light'));
 $('to-options').addEventListener('click', () => {
   $('tilt-note').textContent = TILT_NOTE;
   $('option-tilt').checked = tilt.on;
   $('vibration-row').hidden = !vibration.available;
   $('option-vibration').checked = vibration.on;
+  $('option-night').checked = setting.get('dark') === 'on';
+  $('option-bar').checked = setting.get('bar') !== 'bottom';
   $('option-dark').checked = setting.get('ground') !== 'light';
   showInstall();
   $('options').showModal();

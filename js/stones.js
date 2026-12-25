@@ -80,6 +80,36 @@ export const stones = {
     about: 'Really a whole family of minerals. Red is best known, but garnets come in orange, green and, rarely, ones that change colour.',
     history: 'The name comes from the Latin for pomegranate, whose seeds it resembles. Thousands of thin garnets were set in the Anglo-Saxon treasures found at Sutton Hoo.',
   },
+  sapphire: {
+    name: 'Sapphire', colour: '#2450b8', cut: 'oval',
+    lore: 'Deep water, held still. It is said to steady a restless mind and to be very good at keeping secrets. Ask it nothing you don’t want a straight answer to.',
+    about: 'The mineral corundum, coloured blue by iron and titanium. Red corundum is called ruby. Every other colour is a sapphire, including pink, yellow and green.',
+    history: 'In the early 1880s a landslide high in Kashmir uncovered velvety blue sapphires. The best were dug out within a few years, and they are still the ones other sapphires are measured against.',
+  },
+  turquoise: {
+    name: 'Turquoise', colour: '#3fb8b4', cut: 'cabochon',
+    lore: 'A piece of sky to carry about. Travellers and riders wore it for luck, and it is said to be happiest as a present from a friend.',
+    about: 'A mineral of copper and aluminium. The copper makes it blue, and iron turns it greener. Brown or black veins are bits of the rock it grew in.',
+    history: 'Ancient Egyptians mined it in Sinai and set it in the jewels of Tutankhamun. Its name comes from the French for Turkish, because it reached Europe through Turkey.',
+  },
+  tanzanite: {
+    name: 'Tanzanite', colour: '#5a4fcf', cut: 'trillion',
+    lore: 'The hour after sunset, when nobody has turned the lamps on yet. Said to be good for changing your mind gracefully.',
+    about: 'A violet-blue form of the mineral zoisite. It shows different colours from different sides, and most stones are heated to bring out the blue.',
+    history: 'It was only discovered in 1967, in the hills near Kilimanjaro in Tanzania. That small area is still the only place it is mined. Tiffany & Co. gave it its name.',
+  },
+  tigersEye: {
+    name: 'Tiger’s eye', colour: '#a8661f', cut: 'cabochon', flash: ['#ffd884', '#f2b14a'],
+    lore: 'It watches your back so you don’t have to. Said to lend a quiet sort of courage, the kind that sits very still and then moves all at once.',
+    about: 'Quartz full of fine parallel fibres, coloured gold and brown by iron. Light gathers into one bright band that slides across the stone as it moves.',
+    history: 'Much of the world’s tiger’s eye comes from South Africa. The sliding band is called chatoyancy, from the French for a cat’s eye.',
+  },
+  alexandrite: {
+    name: 'Alexandrite', colour: '#2f8f78', cut: 'cushion', flash: ['#c2456f', '#8f3f8a', '#4fc0a0'],
+    lore: 'Two stones in one, for people who are different at parties. Said to bring luck to anyone who can’t choose.',
+    about: 'A rare kind of chrysoberyl, with a trace of chromium. It looks green in daylight and red by candlelight.',
+    history: 'It was found in Russia’s Ural Mountains in the 1830s and named after the future Tsar Alexander II. Red and green happened to be the colours of the Russian army.',
+  },
 };
 
 export const cutNotes = {

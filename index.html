@@ -48,30 +48,33 @@
     <button id="find" class="tool playing">Find next</button>
     <div id="ground" class="finished" role="group" aria-label="Background"><button data-ground="light">Light</button><button data-ground="dark">Dark</button></div>
   </header>
+  <nav id="tray" class="playing" aria-label="Gems"></nav>
   <main id="stage">
     <canvas id="base"></canvas>
     <canvas id="fx"></canvas>
     <button id="tilt" class="tool" hidden>Turn on tilt sparkle</button>
   </main>
-  <nav id="tray" class="playing" aria-label="Gems"></nav>
+  <canvas id="fly" aria-hidden="true"></canvas>
   <footer class="finished"><button id="see-stone" class="primary"></button><div class="pair"><button id="recolour" class="link">New colours</button><button id="restart" class="link">Start again</button></div></footer>
 </section>
 
 <dialog id="card" aria-labelledby="card-title">
   <canvas aria-hidden="true"></canvas>
   <p id="card-eyebrow"></p>
-  <h2 id="card-title"></h2>
+  <h2 id="card-title" tabindex="-1" autofocus></h2>
   <div id="card-body"></div>
   <button id="card-close" class="primary">Close</button>
 </dialog>
 <dialog id="versions" aria-labelledby="versions-title">
-  <h2 id="versions-title"></h2>
+  <h2 id="versions-title" tabindex="-1" autofocus></h2>
   <p class="soft">Pick a set of colours. Each one keeps its own progress.</p>
   <div id="versions-grid" class="grid"></div>
   <button id="versions-close" class="primary">Close</button>
 </dialog>
 <dialog id="options" aria-labelledby="options-title">
   <h2 id="options-title">Options</h2>
+  <label class="option"><span><b>Dark mode</b><small>Dark menus and dark paper behind the gems.</small></span><input id="option-night" type="checkbox" role="switch"></label>
+  <label class="option"><span><b>Gem bar at the top</b><small>Turn off to put it below the picture.</small></span><input id="option-bar" type="checkbox" role="switch"></label>
   <label class="option"><span><b>Tilt sparkle</b><small id="tilt-note"></small></span><input id="option-tilt" type="checkbox" role="switch"></label>
   <label id="vibration-row" class="option"><span><b>Vibration</b><small>A small buzz as each gem lands.</small></span><input id="option-vibration" type="checkbox" role="switch"></label>
   <label class="option"><span><b>Dark showcase</b><small>Show finished pictures on black.</small></span><input id="option-dark" type="checkbox" role="switch"></label>

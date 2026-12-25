@@ -1,6 +1,6 @@
 // Still images: picture thumbnails and the stones in the collection.
 import { cuts } from './cuts.js';
-import { PAPER, Sprites, drawGem, drawPiece, drawSocket, hexToRgb, LIGHT } from './gems.js';
+import { look, Sprites, drawGem, drawPiece, drawSocket, hexToRgb, LIGHT } from './gems.js';
 import { stones } from './stones.js';
 
 function fresh(canvas, size) {
@@ -47,7 +47,7 @@ export function paintStone(canvas, id, found, size = 200) {
 export function paintThumb(canvas, picture, placed, size = 340) {
   const ctx = fresh(canvas, size), [W, H] = picture.size, s = (size * 0.92) / Math.max(W, H);
   const view = { s, r: 0, x: (size - W * s) / 2, y: (size - H * s) / 2 }, sprites = new Sprites(picture.types);
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = look.paper;
   ctx.fillRect(0, 0, size, size);
   picture.pieces.forEach((p, i) => { if (!placed[i]) drawPiece(ctx, sprites, view, p, 'socket'); });
   picture.pieces.forEach((p, i) => { if (placed[i]) drawPiece(ctx, sprites, view, p, 'gem'); });

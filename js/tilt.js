@@ -12,15 +12,22 @@ export function setUpTilt({ onTilt, onChange }) {
   const total = { x: 0, y: 0 };
   let last = null, listening = false, working = false, waiting = [];
 
-  const step = d => (Math.abs(d) > 30 ? 0 : d); // angles jump when the phone passes vertical
+  // The raw angles leap about when a phone is held nearly upright, though it has hardly moved.
+  // The direction of gravity they describe doesn't, so follow that.
+  const RAD = Math.PI / 180;
+  function gravity({ beta, gamma }) {
+    const b = beta * RAD, g = gamma * RAD;
+    return { x: Math.cos(b) * Math.sin(g), y: Math.sin(b), z: Math.cos(b) * Math.cos(g) };
+  }
   function read(e) {
     if (e.gamma == null || e.beta == null) return;
+    const now = gravity(e);
     if (last) {
-      total.x += step(e.gamma - last.gamma);
-      total.y += step(e.beta - last.beta);
+      total.x += (now.x - last.x) / RAD;
+      total.y += (now.y * last.z - now.z * last.y) / RAD;
       onTilt(total.x, total.y);
     }
-    last = { gamma: e.gamma, beta: e.beta };
+    last = now;
     if (!working) { working = true; onChange(); }
     waiting.splice(0).forEach(done => done(true));
   }
