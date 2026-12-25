@@ -5,7 +5,7 @@ import { loadProgress, saveProgress, setting } from './store.js';
 import { hexToRgb, PAPER } from './gems.js';
 import { paintGem, paintStone, paintThumb } from './art.js';
 import { Board } from './board.js';
-import { allPlaced, finished, tick } from './haptics.js';
+import { allPlaced, finished, tick, vibration } from './haptics.js';
 import { deliver, makeBackup, mergeBackup } from './backup.js';
 import { setUpTilt } from './tilt.js';
 
@@ -339,11 +339,43 @@ $('restart').addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 navigator.storage?.persist?.();
-setUpTilt({
-  button: $('tilt'),
-  onTilt: (x, y) => { board.tilt = { x, y }; },
-  onBlocked: () => warn('Tilt sparkle is off. To be asked again, close Safari fully and reopen the game.'),
+
+// ---- options ----
+const TILT_NOTE = 'Gems catch the light as you move your phone.';
+const TILT_FAILED = 'No movement is reaching the game. Your browser may be blocking motion sensors: check its settings for this site, or close it fully and reopen the game, then try again. Dragging a finger over a finished picture works either way.';
+const tilt = setUpTilt({ onTilt: (x, y) => { board.tilt = { x, y }; }, onChange: () => queueMicrotask(showTilt) });
+function showTilt() {
+  $('tilt').hidden = !tilt.offer;
+  $('option-tilt').checked = tilt.on;
+}
+async function tryTilt() {
+  const input = $('option-tilt');
+  input.disabled = true;
+  $('tilt-note').textContent = 'Checking…';
+  const works = await tilt.turnOn();
+  input.disabled = false;
+  $('tilt-note').textContent = works ? TILT_NOTE : TILT_FAILED;
+  return works;
+}
+$('tilt').addEventListener('click', async () => {
+  $('tilt').disabled = true;
+  if (!await tryTilt()) warn('Tilt isn’t available in this browser right now. You can try again from Options on the main menu.');
+  $('tilt').disabled = false;
 });
+$('option-tilt').addEventListener('change', e => { if (e.target.checked) tryTilt(); else tilt.turnOff(); });
+$('option-vibration').addEventListener('change', e => { vibration.on = e.target.checked; });
+$('option-dark').addEventListener('change', e => setting.set('ground', e.target.checked ? 'dark' : 'light'));
+$('to-options').addEventListener('click', () => {
+  $('tilt-note').textContent = TILT_NOTE;
+  $('option-tilt').checked = tilt.on;
+  $('vibration-row').hidden = !vibration.available;
+  $('option-vibration').checked = vibration.on;
+  $('option-dark').checked = setting.get('ground') !== 'light';
+  $('options').showModal();
+});
+$('options-close').addEventListener('click', () => $('options').close());
+$('options').addEventListener('click', e => { if (e.target === $('options')) $('options').close(); });
+showTilt();
 
 goHome();
 if ('serviceWorker' in navigator && isSecureContext) {
