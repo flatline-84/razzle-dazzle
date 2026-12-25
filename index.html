@@ -8,7 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="Razzle Dazzle">
 <meta name="theme-color" content="#f3eee9">
 <title>Razzle Dazzle</title>
-<link rel="icon" href="data:,">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -20,6 +22,13 @@
   <div class="row"><h2>Your stones</h2><button id="to-stones" class="link"></button></div>
   <div id="shelf"></div>
   <div id="gallery"></div>
+  <div id="safe">
+    <h2>Keep it safe</h2>
+    <p class="soft">Progress lives only on this device. Save a backup now and then, or use one to move to another phone.</p>
+    <div class="pair"><button id="backup" class="tool">Save a backup</button><button id="restore" class="tool">Restore a backup</button></div>
+    <p id="last-backup" class="soft"></p>
+    <input id="restore-file" type="file" accept=".json,application/json" hidden>
+  </div>
 </section>
 
 <section id="stones" class="page" hidden>
@@ -45,7 +54,7 @@
     <button id="tilt" class="tool" hidden>Turn on tilt sparkle</button>
   </main>
   <nav id="tray" class="playing" aria-label="Gems"></nav>
-  <footer class="finished"><button id="see-stone" class="primary"></button><button id="restart" class="link">Start again</button></footer>
+  <footer class="finished"><button id="see-stone" class="primary"></button><div class="pair"><button id="recolour" class="link">New colours</button><button id="restart" class="link">Start again</button></div></footer>
 </section>
 
 <dialog id="card" aria-labelledby="card-title">
@@ -54,6 +63,12 @@
   <h2 id="card-title"></h2>
   <div id="card-body"></div>
   <button id="card-close" class="primary">Close</button>
+</dialog>
+<dialog id="versions" aria-labelledby="versions-title">
+  <h2 id="versions-title"></h2>
+  <p class="soft">Pick a set of colours. Each one keeps its own progress.</p>
+  <div id="versions-grid" class="grid"></div>
+  <button id="versions-close" class="primary">Close</button>
 </dialog>
 <script type="module" src="js/main.js"></script>
 </body>

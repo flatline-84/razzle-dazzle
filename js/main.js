@@ -1,10 +1,12 @@
 import { pictures as library } from './pictures.js';
+import { variants } from './variants.js';
 import { stones, cutNotes } from './stones.js';
 import { loadProgress, saveProgress, setting } from './store.js';
 import { hexToRgb, PAPER } from './gems.js';
 import { paintGem, paintStone, paintThumb } from './art.js';
 import { Board } from './board.js';
 import { allPlaced, finished, tick } from './haptics.js';
+import { deliver, makeBackup, mergeBackup } from './backup.js';
 import { setUpTilt } from './tilt.js';
 
 const $ = id => document.getElementById(id);
@@ -19,23 +21,32 @@ function warn(text) {
 }
 
 // ---- pictures and progress ----
-const pictures = library.map(p => ({
-  ...p,
-  types: p.types.map(([hex, cut]) => ({ rgb: hexToRgb(hex), cut })),
-  pieces: p.gems.map(([k, x, y, w, h, a]) => ({ k, x, y, w, h, a })),
-  order: [], placed: new Uint8Array(p.gems.length), selected: 0, finishedAt: null, updated: 0,
-}));
-const complete = p => p.order.length === p.pieces.length;
+// Every picture comes in several versions: the original, then other colours of the same gems.
+// Each version has its own progress. The original's key is the picture's id.
+const pictures = library.map(({ id, title, theme, stone, size, mark, types, gems }) => {
+  const picture = { id, title, theme, stone };
+  const pieces = gems.map(([k, x, y, w, h, a]) => ({ k, x, y, w, h, a }));
+  const colourways = [{ id: null, name: 'Original', colours: types.map(t => t[0]) }, ...(variants[id] ?? [])];
+  picture.versions = colourways.map(({ id: way, name, colours }) => ({
+    picture, title, name, size, mark, pieces, key: way ? `${id}~${way}` : id,
+    types: types.map(([, cut], k) => ({ rgb: hexToRgb(colours[k]), cut })),
+    order: [], placed: new Uint8Array(pieces.length), selected: 0, finishedAt: null, updated: 0,
+  }));
+  return picture;
+});
+const versions = pictures.flatMap(p => p.versions);
+const complete = v => v.order.length === v.pieces.length;
+const found = p => !!p.versions[0].finishedAt; // the original gives the stone and unlocks the other colours
 
 try {
   for (const saved of await loadProgress()) {
-    const p = pictures.find(q => q.id === saved.id);
-    if (!p) continue;
-    Object.assign(p, { finishedAt: saved.finishedAt ?? null, updated: saved.updated });
-    if (saved.mark !== p.mark) continue; // the picture was redrawn since, so its gems no longer match
-    p.order = [...saved.order];
-    p.selected = saved.selected;
-    for (const i of p.order) p.placed[i] = 1;
+    const v = versions.find(q => q.key === saved.id);
+    if (!v) continue;
+    Object.assign(v, { finishedAt: saved.finishedAt ?? null, updated: saved.updated });
+    if (saved.mark !== v.mark) continue; // the picture was redrawn since, so its gems no longer match
+    v.order = [...saved.order];
+    v.selected = saved.selected;
+    for (const i of v.order) v.placed[i] = 1;
   }
 } catch {
   warn('Progress can’t be saved in this browser. Private browsing may be on.');
@@ -46,8 +57,11 @@ async function save(p) {
   clearTimeout(saveTimer);
   saveTimer = null;
   p.updated = Date.now();
+  await store(p);
+}
+async function store(p) {
   try {
-    await saveProgress({ id: p.id, mark: p.mark, order: Uint16Array.from(p.order), selected: p.selected, finishedAt: p.finishedAt, updated: p.updated });
+    await saveProgress({ id: p.key, mark: p.mark, order: Uint16Array.from(p.order), selected: p.selected, finishedAt: p.finishedAt, updated: p.updated });
   } catch {
     warn('Your last few gems couldn’t be saved. Check the phone has free storage.');
   }
@@ -68,8 +82,8 @@ const status = p => (complete(p) ? 'Finished' : p.order.length ? `${Math.max(1, 
 // Thumbnails are painted one per frame, so the menu appears at once.
 const queue = [];
 const thumb = (canvas, p) => {
-  if (canvas.painted === `${p.id}${p.order.length}`) return;
-  canvas.painted = `${p.id}${p.order.length}`;
+  if (canvas.painted === `${p.key}/${p.order.length}`) return;
+  canvas.painted = `${p.key}/${p.order.length}`;
   if (queue.push([canvas, p]) === 1) requestAnimationFrame(paintNext);
 };
 function paintNext() {
@@ -84,7 +98,7 @@ for (const theme of new Set(pictures.map(p => p.theme))) {
   for (const p of pictures.filter(q => q.theme === theme)) {
     const tile = make('button', 'tile', '<canvas aria-hidden="true"></canvas><b></b><small></small>');
     tile.querySelector('b').textContent = p.title;
-    tile.addEventListener('click', () => openPicture(p));
+    tile.addEventListener('click', () => (found(p) ? showVersions(p) : openPicture(p.versions[0])));
     tiles.set(p, tile);
     grid.append(tile);
   }
@@ -96,37 +110,56 @@ function goHome() {
   board.unload();
   current = null;
   show('home');
-  const latest = pictures.filter(p => p.updated && !complete(p)).sort((a, b) => b.updated - a.updated)[0];
-  const hero = latest ?? pictures.find(p => !complete(p)) ?? pictures[0];
+  const latest = versions.filter(v => v.updated && !complete(v) && v.order.length).sort((a, b) => b.updated - a.updated)[0];
+  const hero = latest ?? pictures.find(p => !found(p))?.versions[0] ?? versions.find(v => !v.finishedAt) ?? versions[0];
   $('hero').onclick = () => openPicture(hero);
   $('hero-title').textContent = hero.title;
-  $('hero-status').textContent = status(hero);
+  $('hero-status').textContent = hero === hero.picture.versions[0] ? status(hero) : `${hero.name}, ${status(hero)}`;
   $('hero-go').textContent = latest ? 'Continue' : complete(hero) ? 'Admire' : 'Start';
   thumb($('hero').querySelector('canvas'), hero);
   for (const [p, tile] of tiles) {
-    tile.querySelector('small').textContent = status(p);
-    thumb(tile.querySelector('canvas'), p);
+    // Show the version touched last, whichever colours it is in.
+    const face = p.versions.filter(v => v.order.length).sort((a, b) => b.updated - a.updated)[0] ?? p.versions[0];
+    tile.querySelector('small').textContent = found(p) ? `${p.versions.filter(v => v.finishedAt).length} of ${p.versions.length} colours done` : status(p.versions[0]);
+    thumb(tile.querySelector('canvas'), face);
   }
-  const found = pictures.filter(p => p.finishedAt);
   $('to-stones').textContent = `See all ${pictures.length}`;
-  $('shelf').replaceChildren(...[...found, ...pictures.filter(p => !p.finishedAt)].map(p => stoneButton(p, false)));
+  $('shelf').replaceChildren(...[...pictures.filter(found), ...pictures.filter(p => !found(p))].map(p => stoneButton(p, false)));
+  const last = Number(setting.get('backup'));
+  $('last-backup').textContent = last ? `Last backup: ${new Date(last).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}` : '';
+}
+
+function showVersions(p) {
+  $('versions-title').textContent = p.title;
+  $('versions-grid').replaceChildren(...p.versions.map(v => {
+    const tile = make('button', 'tile', '<canvas aria-hidden="true"></canvas><b></b><small></small>'), canvas = tile.querySelector('canvas');
+    tile.querySelector('b').textContent = v.name;
+    tile.querySelector('small').textContent = v.order.length ? status(v) : v.finishedAt ? 'Finished before' : 'Not started';
+    // Untouched colours are shown finished but faint, as a taste of what they will look like.
+    if (v.order.length) paintThumb(canvas, v, v.placed);
+    else { paintThumb(canvas, v, v.placed.map(() => 1)); canvas.classList.add('faint'); }
+    tile.addEventListener('click', () => { $('versions').close(); flush(); openPicture(v); });
+    return tile;
+  }));
+  $('versions').showModal();
+  $('versions').scrollTop = 0;
 }
 
 function stoneButton(p, labelled) {
   const button = make('button', 'gem', '<canvas aria-hidden="true"></canvas>'), stone = stones[p.stone];
-  paintStone(button.querySelector('canvas'), p.stone, p.finishedAt, 160);
+  paintStone(button.querySelector('canvas'), p.stone, found(p), 160);
   if (labelled) {
-    button.append(Object.assign(make('b'), { textContent: p.finishedAt ? stone.name : 'Not found yet' }));
-    if (!p.finishedAt) button.append(Object.assign(make('small'), { textContent: `Finish ${p.title}` }));
-  } else button.setAttribute('aria-label', p.finishedAt ? stone.name : `Stone not found yet. Finish ${p.title}.`);
-  button.addEventListener('click', () => (p.finishedAt ? showStone(p) : openPicture(p)));
+    button.append(Object.assign(make('b'), { textContent: found(p) ? stone.name : 'Not found yet' }));
+    if (!found(p)) button.append(Object.assign(make('small'), { textContent: `Finish ${p.title}` }));
+  } else button.setAttribute('aria-label', found(p) ? stone.name : `Stone not found yet. Finish ${p.title}.`);
+  button.addEventListener('click', () => (found(p) ? showStone(p) : openPicture(p.versions[0])));
   return button;
 }
 
 function goStones() {
   show('stones');
   $('stones').scrollTop = 0;
-  $('stones-count').textContent = `${pictures.filter(p => p.finishedAt).length} of ${pictures.length} found. Each finished picture hides one.`;
+  $('stones-count').textContent = `${pictures.filter(found).length} of ${pictures.length} found. Each finished picture hides one.`;
   $('stone-grid').replaceChildren(...pictures.map(p => stoneButton(p, true)));
   if ($('cut-grid').childElementCount) return;
   const tones = ['#a3162f', '#2767d8', '#118a5b', '#8648c4', '#e8742a', '#2f9dc0', '#e2447f'];
@@ -240,16 +273,18 @@ function setGround(name) {
   board.setGround(GROUNDS[name]);
 }
 
-function openShowcase(p) {
+function openShowcase(v) {
+  const p = v.picture;
   $('play').classList.add('showcase');
-  $('progress').textContent = 'Finished';
+  $('progress').textContent = v === p.versions[0] ? 'Finished' : `${v.name}, finished`;
   $('see-stone').textContent = `See your ${stones[p.stone].name.toLowerCase()}`;
   show('play');
-  board.load(p, p.placed, { showcase: true });
+  board.load(v, v.placed, { showcase: true });
   setGround(setting.get('ground') === 'light' ? 'light' : 'dark');
 }
 
 function finish(p) {
+  const firstTime = !p.finishedAt && p === p.picture.versions[0];
   p.finishedAt ??= Date.now();
   save(p);
   setTimeout(() => { // let the last gem land first
@@ -257,18 +292,42 @@ function finish(p) {
     openShowcase(p);
     finished();
     board.celebrate();
-    setTimeout(() => { if (current === p && !$('card').open) showStone(p, true); }, 3400);
+    if (firstTime) setTimeout(() => { if (current === p && !document.querySelector('dialog[open]')) showStone(p.picture, true); }, 3400);
   }, 700);
 }
 
 for (const b of $('ground').children) b.addEventListener('click', () => setGround(b.dataset.ground));
 for (const b of document.querySelectorAll('[data-home]')) b.addEventListener('click', goHome);
 $('to-stones').addEventListener('click', goStones);
-$('see-stone').addEventListener('click', () => showStone(current));
+$('see-stone').addEventListener('click', () => showStone(current.picture));
+$('recolour').addEventListener('click', () => showVersions(current.picture));
 $('fit').addEventListener('click', () => board.showAll());
 $('find').addEventListener('click', () => board.findNext());
 $('card-close').addEventListener('click', () => $('card').close());
 $('card').addEventListener('click', e => { if (e.target === $('card')) $('card').close(); });
+$('versions-close').addEventListener('click', () => $('versions').close());
+$('versions').addEventListener('click', e => { if (e.target === $('versions')) $('versions').close(); });
+
+$('backup').addEventListener('click', async () => {
+  if (!versions.some(v => v.order.length || v.finishedAt)) return warn('There’s nothing to back up yet. Place a few gems first.');
+  if (!await deliver(makeBackup(versions))) return;
+  setting.set('backup', Date.now());
+  goHome();
+});
+$('restore').addEventListener('click', () => $('restore-file').click());
+$('restore-file').addEventListener('change', async e => {
+  const [file] = e.target.files;
+  if (!file) return;
+  try {
+    const changed = mergeBackup(await file.text(), versions);
+    for (const v of changed) { v.updated ||= Date.now(); await store(v); }
+    goHome();
+    warn(changed.length ? `Backup restored. ${changed.length} ${changed.length === 1 ? 'picture' : 'pictures'} updated.` : 'Everything in that backup was already here.');
+  } catch {
+    warn('That file isn’t a Razzle Dazzle backup, so nothing was changed.');
+  }
+  e.target.value = '';
+});
 $('restart').addEventListener('click', () => {
   if (!confirm('Take out all the gems and start this picture again? You keep the stone.')) return;
   const p = current;
@@ -287,4 +346,8 @@ setUpTilt({
 });
 
 goHome();
-globalThis.razzle = { board, pictures, openPicture }; // handy in the console and for tests
+if ('serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
+    .then(reg => reg.active.postMessage('refresh')).catch(() => { /* the game still works online */ });
+}
+globalThis.razzle = { board, pictures, versions, openPicture }; // handy in the console and for tests
