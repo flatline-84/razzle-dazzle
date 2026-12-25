@@ -5,38 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Razzle Dazzle">
-<meta name="theme-color" content="#17111f">
+<meta name="theme-color" content="#f3eee9">
 <title>Razzle Dazzle</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div id="app">
+<p id="notice" role="status" hidden></p>
+
+<section id="home" class="page" hidden>
+  <h1>Razzle Dazzle</h1>
+  <button id="hero"><canvas aria-hidden="true"></canvas><span><b id="hero-title"></b><small id="hero-status"></small><i id="hero-go"></i></span></button>
+  <div class="row"><h2>Your stones</h2><button id="to-stones" class="link"></button></div>
+  <div id="shelf"></div>
+  <div id="gallery"></div>
+</section>
+
+<section id="stones" class="page" hidden>
+  <button class="link back" data-home>‹ Main menu</button>
+  <h1>Stone collection</h1>
+  <p id="stones-count" class="soft"></p>
+  <div id="stone-grid" class="grid three"></div>
+  <h2>How gems are cut</h2>
+  <div id="cut-grid" class="grid three"></div>
+</section>
+
+<section id="play" hidden>
   <header>
-    <div class="heading">
-      <h1 id="title"></h1>
-      <p id="progress" aria-live="off"></p>
-    </div>
-    <button id="fit" class="tool">Whole picture</button>
-    <button id="find" class="tool">Find next</button>
+    <button class="round" data-home aria-label="Main menu">‹</button>
+    <div class="heading"><h1 id="title"></h1><p id="progress"></p></div>
+    <button id="fit" class="tool playing">Fit</button>
+    <button id="find" class="tool playing">Find next</button>
+    <div id="ground" class="finished" role="group" aria-label="Background"><button data-ground="light">Light</button><button data-ground="dark">Dark</button></div>
   </header>
   <main id="stage">
     <canvas id="base"></canvas>
     <canvas id="fx"></canvas>
     <button id="tilt" class="tool" hidden>Turn on tilt sparkle</button>
-    <p id="notice" role="status" hidden></p>
   </main>
-  <nav id="tray" aria-label="Gem colours"></nav>
-</div>
-<dialog id="reward">
-  <div id="stone" aria-hidden="true"></div>
-  <p class="found">You found a stone</p>
-  <h2 id="stone-name"></h2>
-  <p id="stone-lore"></p>
-  <p id="stone-fact"></p>
-  <button id="admire" class="primary">Admire the picture</button>
-  <button id="restart" class="quiet">Start this picture again</button>
+  <nav id="tray" class="playing" aria-label="Gems"></nav>
+  <footer class="finished"><button id="see-stone" class="primary"></button><button id="restart" class="link">Start again</button></footer>
+</section>
+
+<dialog id="card" aria-labelledby="card-title">
+  <canvas aria-hidden="true"></canvas>
+  <p id="card-eyebrow"></p>
+  <h2 id="card-title"></h2>
+  <div id="card-body"></div>
+  <button id="card-close" class="primary">Close</button>
 </dialog>
 <script type="module" src="js/main.js"></script>
 </body>

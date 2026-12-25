@@ -36,7 +36,7 @@ export class Board {
       picture, placed, showcase, ground, W: picture.size[0], H: picture.size[1],
       pieces: picture.pieces, sprites: new Sprites(picture.types), selected: showcase ? -1 : 0,
       gesture: null, glide: null, velocity: null, beacon: null, sweep: null, view: null,
-      drops: new Map(), twinkles: [], shimmer: 0, lean: { x: 0, y: 0 }, push: { x: 0, y: 0 }, dirty: true,
+      drops: new Map(), twinkles: [], shimmer: 0, home: null, lean: { x: 0, y: 0 }, push: { x: 0, y: 0 }, dirty: true,
     });
     this.pointers.clear();
     // Each gem catches the light at its own angle.
@@ -98,7 +98,8 @@ export class Board {
     const room = (size, half) => Math.max(0, size / 2 - half / v.s + EDGE / v.s);
     const rx = room(this.W, (c * this.vw + s * this.vh) / 2), ry = room(this.H, (c * this.vh + s * this.vw) / 2);
     const x = clamp(at.x, this.W / 2 - rx, this.W / 2 + rx), y = clamp(at.y, this.H / 2 - ry, this.H / 2 + ry);
-    if (x !== at.x || y !== at.y) this.centreOn(x, y);
+    // Two fingers may pull past the limits; settle() brings the picture back afterwards.
+    if ((x !== at.x || y !== at.y) && this.gesture?.mode !== 'pinch') this.centreOn(x, y);
     this.fitted = v.s <= this.fit * 1.001 && Math.abs(v.r) < 0.001;
     this.dirty = true;
   }
@@ -119,6 +120,16 @@ export class Board {
     this.velocity = null;
     const v = this.view, a = this.toPicture(this.vw / 2, this.vh / 2), b = this.toPicture(this.vw / 2, this.vh / 2, to);
     this.glide = { from: { s: v.s, r: v.r, ...a }, to: { s: to.s, r: to.r, ...b }, t0: performance.now(), ms: this.calm.matches ? 1 : 380 };
+  }
+
+  // After a two-finger gesture: back within bounds, and upright if it is nearly so.
+  settle() {
+    const now = { ...this.view }, at = this.toPicture(this.vw / 2, this.vh / 2);
+    if (Math.abs(now.r) < 0.12) this.view = this.centreOn(at.x, at.y, { s: now.s, r: 0, x: 0, y: 0 });
+    this.constrain();
+    const to = this.view;
+    this.view = now;
+    if (Math.hypot(to.x - now.x, to.y - now.y) > 0.5 || to.r !== now.r) this.glideTo(to);
   }
 
   showAll() { this.glideTo(this.whole()); }
@@ -293,10 +304,7 @@ export class Board {
       if (this.pointers.size === 2) this.startPinch();
       else {
         this.gesture = rest ? { mode: 'pan', id: rest[0], start: rest[1], last: rest[1] } : null;
-        if (this.view.r && Math.abs(this.view.r) < 0.12) { // nearly upright, so finish the job
-          const at = this.toPicture(this.vw / 2, this.vh / 2);
-          this.glideTo(this.centreOn(at.x, at.y, { s: this.view.s, r: 0, x: 0, y: 0 }));
-        }
+        this.settle();
       }
       return;
     }
